@@ -1,0 +1,27 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+coverage/
+
+# secrets — NEVER commit
+.env
+.env.*
+!.env.example
+
+# hosting
+.vercel/
+.netlify/
+
+# local tooling
+*.log
+.DS_Store
+.vite/
+
+# playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+e2e/artifacts/
