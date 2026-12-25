@@ -1,6 +1,7 @@
 // Pixel-art sprites drawn in code from 16x16 string-grid maps (no image assets).
 // Every sprite is rendered to a small canvas and cached as a data URL.
 // Palette characters are shared across all sprites.
+import { DEFAULT_CHARACTER, isCharacterId, type CharacterId } from './characters';
 
 export const PALETTE: Record<string, string | null> = {
   '.': null,
@@ -263,6 +264,8 @@ export const SENDER_SPRITES: Record<string, SpriteFrame[]> = {
 // The player at the desk (24x24): focused / startled / happy / sweating / cooked / winner
 // ---------------------------------------------------------------------------
 
+export type PlayerMood = 'focus' | 'happy' | 'startled' | 'sweat' | 'cooked' | 'win';
+
 const PLAYER_BASE: SpriteFrame = [
   '........................',
   '.......hhhhhhhhhh.......',
@@ -290,108 +293,183 @@ const PLAYER_BASE: SpriteFrame = [
   '..LLLLLLLLL..cccccc.....',
 ];
 
-const focusA = patches(PLAYER_BASE, [
-  [20, 3, 'w'],
-  [21, 3, 'L'],
-  [5, 20, 'c'],
-]);
-const focusB = patches(PLAYER_BASE, [
-  [20, 4, 'w'],
-  [21, 5, 'w'],
-  [4, 21, 'c'],
-]);
-const happy = patches(PLAYER_BASE, [
-  [6, 8, 'kk'],
-  [6, 13, 'kk'],
-  [8, 6, 'ssssRRRRssss'],
-  [4, 2, 'y'],
-  [2, 21, 'y'],
-]);
-const happy2 = patches(happy, [
-  [4, 2, '.'],
-  [2, 21, '.'],
-  [1, 21, 'y'],
-  [5, 1, 'y'],
-]);
-const startled = patches(PLAYER_BASE, [
-  [6, 8, 'ww'],
-  [6, 13, 'ww'],
-  [8, 10, 'kkkk'],
-  [3, 21, 'r'],
-  [4, 21, 'r'],
-  [5, 21, 'r'],
-  [6, 21, '.'],
-  [1, 1, 'y'],
-  [2, 22, 'y'],
-]);
-const sweat = patches(PLAYER_BASE, [
-  [4, 20, 'c'],
-  [5, 21, 'c'],
-  [6, 20, 'c'],
-  [8, 10, 'kkkk'],
-  [13, 2, 'a'],
-  [13, 20, 'a'],
-]);
-const sweat2 = patches(sweat, [
-  [4, 20, '.'],
-  [5, 21, 'c'],
-  [6, 21, 'c'],
-  [5, 2, 'c'],
-]);
-const cooked = patches(PLAYER_BASE, [
-  [0, 7, 'yoyooyo'],
-  [1, 5, 'oyo'],
-  [1, 16, 'oyo'],
-  [2, 3, 'oy'],
-  [2, 19, 'yo'],
-  [3, 2, 'ry'],
-  [3, 20, 'yr'],
-  [4, 4, 'ryo'],
-  [4, 19, 'oyr'],
-  [6, 8, 'RR'],
-  [6, 13, 'RR'],
-  [8, 10, 'RRRR'],
-  [15, 2, 'aa'],
-  [15, 20, 'aa'],
-]);
-const cooked2 = patches(cooked, [
-  [0, 7, 'oyoyyoo'],
-  [1, 5, 'yoy'],
-  [1, 16, 'yoy'],
-  [3, 2, 'yr'],
-  [3, 20, 'ry'],
-  [2, 21, 'y'],
-  [5, 2, 'o'],
-]);
-const winner = patches(PLAYER_BASE, [
-  [0, 6, 'bbbbbbbbbbbb'],
-  [1, 5, 'bBBBBBBBBBBbb'],
-  [2, 4, 'bbbbbbbbbbbbbb'],
-  [2, 3, 'bbbbbbbbbbbbbbb'],
-  [6, 7, 'kkkkkkkkkkk'],
-  [6, 9, 'w'],
-  [8, 6, 'ssssRRRRssss'],
-  [0, 2, 'y'],
-  [0, 21, 'y'],
-  [3, 22, 'y'],
-]);
-const winner2 = patches(winner, [
-  [0, 2, '.'],
-  [0, 21, '.'],
-  [1, 22, 'y'],
-  [4, 1, 'y'],
-]);
+type PlayerMoods = Record<PlayerMood, SpriteFrame[]>;
 
-export const PLAYER_SPRITES: Record<string, SpriteFrame[]> = {
-  focus: [focusA, focusB],
-  happy: [happy, happy2],
-  startled: [startled, patches(startled, [[3, 21, 'r'], [4, 21, 'r'], [5, 21, 'r'], [6, 21, 'r']])],
-  sweat: [sweat, sweat2],
-  cooked: [cooked, cooked2],
-  win: [winner, winner2],
+/** Replaces every pixel of a given palette character in each frame. */
+function recolorFrames(frames: SpriteFrame[], map: Record<string, string>): SpriteFrame[] {
+  const keys = Object.keys(map);
+  if (!keys.length) return frames;
+  return frames.map((rows) => rows.map((row) => row.replace(/./g, (ch) => map[ch] ?? ch)));
+}
+
+function buildPlayerMoods(base: SpriteFrame): PlayerMoods {
+  const focusA = patches(base, [
+    [20, 3, 'w'],
+    [21, 3, 'L'],
+    [5, 20, 'c'],
+  ]);
+  const focusB = patches(base, [
+    [20, 4, 'w'],
+    [21, 5, 'w'],
+    [4, 21, 'c'],
+  ]);
+  const happy = patches(base, [
+    [6, 8, 'kk'],
+    [6, 13, 'kk'],
+    [8, 6, 'ssssRRRRssss'],
+    [4, 2, 'y'],
+    [2, 21, 'y'],
+  ]);
+  const happy2 = patches(happy, [
+    [4, 2, '.'],
+    [2, 21, '.'],
+    [1, 21, 'y'],
+    [5, 1, 'y'],
+  ]);
+  const startled = patches(base, [
+    [6, 8, 'ww'],
+    [6, 13, 'ww'],
+    [8, 10, 'kkkk'],
+    [3, 21, 'r'],
+    [4, 21, 'r'],
+    [5, 21, 'r'],
+    [6, 21, '.'],
+    [1, 1, 'y'],
+    [2, 22, 'y'],
+  ]);
+  const sweat = patches(base, [
+    [4, 20, 'c'],
+    [5, 21, 'c'],
+    [6, 20, 'c'],
+    [8, 10, 'kkkk'],
+    [13, 2, 'a'],
+    [13, 20, 'a'],
+  ]);
+  const sweat2 = patches(sweat, [
+    [4, 20, '.'],
+    [5, 21, 'c'],
+    [6, 21, 'c'],
+    [5, 2, 'c'],
+  ]);
+  const cooked = patches(base, [
+    [0, 7, 'yoyooyo'],
+    [1, 5, 'oyo'],
+    [1, 16, 'oyo'],
+    [2, 3, 'oy'],
+    [2, 19, 'yo'],
+    [3, 2, 'ry'],
+    [3, 20, 'yr'],
+    [4, 4, 'ryo'],
+    [4, 19, 'oyr'],
+    [6, 8, 'RR'],
+    [6, 13, 'RR'],
+    [8, 10, 'RRRR'],
+    [15, 2, 'aa'],
+    [15, 20, 'aa'],
+  ]);
+  const cooked2 = patches(cooked, [
+    [0, 7, 'oyoyyoo'],
+    [1, 5, 'yoy'],
+    [1, 16, 'yoy'],
+    [3, 2, 'yr'],
+    [3, 20, 'ry'],
+    [2, 21, 'y'],
+    [5, 2, 'o'],
+  ]);
+  const winner = patches(base, [
+    [0, 6, 'bbbbbbbbbbbb'],
+    [1, 5, 'bBBBBBBBBBBbb'],
+    [2, 4, 'bbbbbbbbbbbbbb'],
+    [2, 3, 'bbbbbbbbbbbbbbb'],
+    [6, 7, 'kkkkkkkkkkk'],
+    [6, 9, 'w'],
+    [8, 6, 'ssssRRRRssss'],
+    [0, 2, 'y'],
+    [0, 21, 'y'],
+    [3, 22, 'y'],
+  ]);
+  const winner2 = patches(winner, [
+    [0, 2, '.'],
+    [0, 21, '.'],
+    [1, 22, 'y'],
+    [4, 1, 'y'],
+  ]);
+
+  return {
+    focus: [focusA, focusB],
+    happy: [happy, happy2],
+    startled: [startled, patches(startled, [[3, 21, 'r'], [4, 21, 'r'], [5, 21, 'r'], [6, 21, 'r']])],
+    sweat: [sweat, sweat2],
+    cooked: [cooked, cooked2],
+    win: [winner, winner2],
+  };
+}
+
+// Character variants built from the same 24x24 base so every mood/expression
+// works for both students. The girl keeps the same simple look as the boy:
+// normal long hair with a side-swept fringe and her own purple top.
+const LONG_HAIR_PATCHES: Array<[number, number, string]> = [
+  [4, 3, 'hh'],
+  [4, 19, 'hh'],
+  [5, 3, 'hh'],
+  [5, 19, 'hh'],
+  [6, 3, 'hh'],
+  [6, 19, 'hh'],
+  [7, 3, 'hh'],
+  [7, 19, 'hh'],
+  [8, 3, 'hhh'],
+  [8, 18, 'hhh'],
+  [9, 3, 'hhhh'],
+  [9, 17, 'hhhh'],
+  [10, 2, 'hhhhh'],
+  [10, 17, 'hhhhh'],
+  [11, 2, 'hh'],
+  [11, 20, 'hh'],
+  [12, 2, 'hh'],
+  [12, 20, 'hh'],
+  [13, 2, 'hh'],
+  [13, 20, 'hh'],
+  [14, 2, 'hh'],
+  [14, 20, 'hh'],
+  [15, 2, 'h'],
+  [15, 21, 'h'],
+  [16, 2, 'h'],
+  [16, 21, 'h'],
+  [17, 2, 'hh'],
+  [17, 20, 'hh'],
+  // side-swept fringe
+  [4, 8, 'hh'],
+  [5, 16, 'h'],
+];
+
+interface CharacterBuild {
+  base: SpriteFrame;
+  recolor: Record<string, string>;
+}
+
+const CHARACTER_BUILDS: Record<CharacterId, CharacterBuild> = {
+  boy: { base: PLAYER_BASE, recolor: {} },
+  girl: { base: patches(PLAYER_BASE, LONG_HAIR_PATCHES), recolor: { b: 'v', B: 'V' } },
 };
 
-export type PlayerMood = 'focus' | 'happy' | 'startled' | 'sweat' | 'cooked' | 'win';
+export const PLAYER_CHARACTER_SPRITES: Record<CharacterId, PlayerMoods> = Object.fromEntries(
+  (Object.keys(CHARACTER_BUILDS) as CharacterId[]).map((id) => {
+    const build = CHARACTER_BUILDS[id];
+    const moods = buildPlayerMoods(build.base);
+    for (const mood of Object.keys(moods) as PlayerMood[]) {
+      moods[mood] = recolorFrames(moods[mood], build.recolor);
+    }
+    return [id, moods];
+  }),
+) as Record<CharacterId, PlayerMoods>;
+
+/** Default boy frames, kept as the canonical map for existing callers/tests. */
+export const PLAYER_SPRITES: PlayerMoods = PLAYER_CHARACTER_SPRITES[DEFAULT_CHARACTER];
+
+export function playerMoodFrames(character: CharacterId, mood: PlayerMood): SpriteFrame[] {
+  const cid = isCharacterId(character) ? character : DEFAULT_CHARACTER;
+  return (PLAYER_CHARACTER_SPRITES[cid] ?? PLAYER_SPRITES)[mood] ?? [];
+}
 
 /** Maps the game's sender_type to a sender character id from src/content/senders.json. */
 export const SENDER_TYPE_TO_ID: Record<string, string> = {
@@ -455,20 +533,9 @@ function renderMap(rows: SpriteFrame, scale: number): string {
   return canvas.toDataURL('image/png');
 }
 
-function framesFor(kind: 'sender' | 'player', name: string, scale: number): SpriteFrame[] {
-  const map = kind === 'sender' ? SENDER_SPRITES[name] : PLAYER_SPRITES[name];
-  return map ?? [];
-}
-
-/** Data URL for a sprite frame. `key` looks like `sender:mom:0`, `player:focus:1`. */
-export function spriteUrl(key: string): string {
+function renderUrl(key: string, rows: SpriteFrame | undefined, scale = 5): string {
   const cached = urlCache.get(key);
   if (cached !== undefined) return cached;
-  const [kind, name, frameRaw] = key.split(':');
-  const frame = Number(frameRaw) || 0;
-  const scale = kind === 'player' ? 5 : 5;
-  const frames = framesFor(kind === 'player' ? 'player' : 'sender', name, scale);
-  const rows = frames[frame % Math.max(1, frames.length)];
   let url = '';
   if (rows) {
     try {
@@ -481,19 +548,41 @@ export function spriteUrl(key: string): string {
   return url;
 }
 
+/** Data URL for a sprite frame. `key` looks like `sender:mom:0`, `player:focus:1`, `player:girl:focus:0`. */
+export function spriteUrl(key: string): string {
+  const parts = key.split(':');
+  if (parts[0] === 'player' && parts.length === 4) {
+    return playerSpriteUrl(parts[2] as PlayerMood, Number(parts[3]) || 0, parts[1] as CharacterId);
+  }
+  const [kind, name, frameRaw] = parts;
+  const frame = Number(frameRaw) || 0;
+  if (kind === 'player') return playerSpriteUrl(name as PlayerMood, frame);
+  const frames = SENDER_SPRITES[name] ?? [];
+  const rows = frames.length ? frames[((frame % frames.length) + frames.length) % frames.length] : undefined;
+  return renderUrl(`sender:${name}:${frame}`, rows, 5);
+}
+
 export function senderAvatarUrl(senderType: string, frame = 0): string {
   return spriteUrl(`sender:${avatarSpriteForSender(senderType)}:${frame % 2}`);
 }
 
-export function playerSpriteUrl(mood: PlayerMood, frame = 0): string {
-  return spriteUrl(`player:${mood}:${frame % 2}`);
+export function playerSpriteUrl(mood: PlayerMood, frame = 0, character: CharacterId = DEFAULT_CHARACTER): string {
+  const cid = isCharacterId(character) ? character : DEFAULT_CHARACTER;
+  const key = `player:${cid}:${mood}:${frame}`;
+  const cached = urlCache.get(key);
+  if (cached !== undefined) return cached;
+  const frames = playerMoodFrames(cid, mood);
+  const rows = frames.length ? frames[((frame % frames.length) + frames.length) % frames.length] : undefined;
+  return renderUrl(key, rows, 5);
 }
 
-export function playerFrames(mood: PlayerMood): string[] {
-  const cached = frameCache.get(mood);
+export function playerFrames(mood: PlayerMood, character: CharacterId = DEFAULT_CHARACTER): string[] {
+  const cid = isCharacterId(character) ? character : DEFAULT_CHARACTER;
+  const cacheKey = `${cid}:${mood}`;
+  const cached = frameCache.get(cacheKey);
   if (cached) return cached;
-  const frames = [playerSpriteUrl(mood, 0), playerSpriteUrl(mood, 1)];
-  frameCache.set(mood, frames);
+  const frames = [playerSpriteUrl(mood, 0, cid), playerSpriteUrl(mood, 1, cid)];
+  frameCache.set(cacheKey, frames);
   return frames;
 }
 
@@ -533,6 +622,8 @@ export function validateSpriteMaps(): string[] {
     });
   };
   for (const [name, frames] of Object.entries(SENDER_SPRITES)) check('sender', name, frames);
-  for (const [name, frames] of Object.entries(PLAYER_SPRITES)) check('player', name, frames);
+  for (const [charId, moods] of Object.entries(PLAYER_CHARACTER_SPRITES)) {
+    for (const [mood, frames] of Object.entries(moods)) check(`player:${charId}`, mood, frames);
+  }
   return problems;
 }

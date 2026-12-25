@@ -1,5 +1,7 @@
 // All balance numbers live here or in content JSON so the game is easy to tune.
 
+import type { CopingTuning } from './types';
+
 export const TOTAL_DAYS = 7;
 
 export interface DayConfig {
@@ -69,5 +71,15 @@ export const RULES = {
   minTtlMs: 2000,
   deadlineGhostFuseMs: 600,
 } as const;
+
+/** Baseline coping tuning; each day's card can override any of these fields. */
+export const DEFAULT_COPING_TUNING: CopingTuning = {
+  keepFraction: RULES.phoneAwayKeep,
+  mattersLateMs: RULES.phoneAwayMattersLateMs,
+  calmMs: RULES.nightPlanCalmMs,
+  bonusMult: RULES.nightPlanBonusMult,
+  calmFactor: RULES.nightPlanCalmFactor,
+  startCooked: RULES.studyPartnerStartCooked,
+};
 
 export const MAX_SLOTS = 20;

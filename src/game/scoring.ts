@@ -1,6 +1,6 @@
 import titlesRaw from '../content/titles.json';
-import { RULES } from './config';
-import type { CopingMove, DayResult, LogEntry, LogSummary, RoundState, WeakSpotId } from './types';
+import { DEFAULT_COPING_TUNING, RULES } from './config';
+import type { CopingMove, CopingTuning, DayResult, LogEntry, LogSummary, RoundState, WeakSpotId } from './types';
 
 interface TitleEntry {
   id: string;
@@ -83,9 +83,13 @@ export function summarizeLog(log: LogEntry[]): LogSummary {
  * Heat carries over overnight: you wake up with 60% of yesterday's end-of-day
  * cooked %. This is what makes a sloppy Tuesday show up in Friday's exam week.
  */
-export function startCookedFor(prevEndCooked: number | null, coping: CopingMove): number {
+export function startCookedFor(
+  prevEndCooked: number | null,
+  coping: CopingMove,
+  tuning: CopingTuning = DEFAULT_COPING_TUNING,
+): number {
   let start = prevEndCooked === null ? 0 : Math.round(Math.max(0, Math.min(100, prevEndCooked)) * RULES.overnightCookedKeep);
-  if (coping === 'study_partner') start += RULES.studyPartnerStartCooked;
+  if (coping === 'study_partner') start += tuning.startCooked;
   return start;
 }
 

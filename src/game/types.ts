@@ -27,6 +27,23 @@ export type SenderType =
 export type Bias = 'mom_avoider' | 'urgent_bait' | 'reel_addict' | 'sir_avoider' | 'deadline_ghoster';
 export type WeakSpotId = 'none' | Bias;
 export type CopingMove = 'phone_away' | 'night_plan' | 'study_partner';
+
+/** Tunable numbers for each day's coping option, layered over the defaults in config.ts. */
+export interface CopingTuning {
+  /** Fraction of pings that remain after phone_away. */
+  keepFraction: number;
+  /** Milliseconds shaved off matters fuses while using phone_away. */
+  mattersLateMs: number;
+  /** Early calm window in ms for night_plan. */
+  calmMs: number;
+  /** Score multiplier inside the night_plan calm window. */
+  bonusMult: number;
+  /** Spawn-gap multiplier during the night_plan calm window. */
+  calmFactor: number;
+  /** Extra starting Cooked % for study_partner. */
+  startCooked: number;
+}
+
 export type Action = 'swiped' | 'kept' | 'expired';
 export type ResolveAction = 'swipe' | 'keep';
 
@@ -104,6 +121,7 @@ export interface RoundState {
   day: number;
   seed: number;
   coping: CopingMove;
+  copingTuning: CopingTuning;
   weakSpot: WeakSpotId;
   isStorm: boolean;
   elapsed: number;
@@ -126,6 +144,8 @@ export interface RoundInput {
   day: number;
   seed: number;
   coping: CopingMove;
+  /** Optional per-option tuning; omitted fields fall back to DEFAULT_COPING_TUNING. */
+  copingTuning?: Partial<CopingTuning>;
   weakSpot: WeakSpotId;
   baseSlots: Slot[];
   notifications: NotificationText[];

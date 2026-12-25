@@ -1,5 +1,4 @@
 // App flow: title → (first-visit practice) → coping move → triage round → debrief → … → result + share card.
-import copingsRaw from '../content/copings.json';
 import sendersRaw from '../content/senders.json';
 import {
   buildAutopsyPayload,
@@ -12,6 +11,7 @@ import {
 } from '../ai/client';
 import { sfx } from '../audio/sfx';
 import { WEAKSPOTS } from '../game/fallback';
+import { copingsForDay, copingEffect, copingTuning, type CopingOption } from '../game/coping';
 import { createRound } from '../game/engine';
 import type { DayRequestPayload } from '../game/payload';
 import { createRng, hashString, randomSeed } from '../game/rng';
@@ -50,19 +50,12 @@ import {
   type Settings,
 } from '../storage';
 import { computeWeakSpot } from '../game/weakspot';
+import { CHARACTERS, characterIndex, characterMeta, isCharacterId, nextCharacter, type CharacterId } from './characters';
 import { ICONS } from './meta';
 import { mountRound, type RoundHandle } from './round';
 import { drawShareCard, shareCardBlob, type ShareCardData } from './shareCard';
-import { animateFrames, playerSpriteUrl, spriteUrl, PLAYER_SPRITES, type PlayerMood } from './sprites';
+import { animateFrames, playerFrames, playerSpriteUrl, spriteUrl, type PlayerMood } from './sprites';
 import { applyTheme, nextTheme, THEMES, themeLabel, themeShort, urlThemeOverride, type ThemeId } from './theme';
-
-interface Cope {
-  id: CopingMove;
-  name: string;
-  desc: string;
-  effect: string;
-  tag: string;
-}
 
 interface SenderCard {
   id: string;
@@ -72,7 +65,6 @@ interface SenderCard {
   sprite: string;
 }
 
-const COPINGS = copingsRaw as unknown as Cope[];
 const SENDERS = sendersRaw as unknown as SenderCard[];
 
 /** Pixel pictogram on each coping card (existing code-drawn sprites, no new art). */
@@ -185,6 +177,7 @@ export class App {
         theme: () => this.settings.theme,
         crt: () => this.settings.crt,
         practiceDone: () => this.settings.practiceDone,
+        character: () => this.settings.character,
         day: () => this.run?.day ?? 0,
       };
     }
@@ -333,6 +326,33 @@ export class App {
     ).join('')}</div>`;
   }
 
+  private characterPickerHtml(): string {
+    const active = this.settings.character;
+    const meta = characterMeta(active);
+    const index = characterIndex(active);
+    return `<div class="character-picker" role="group" aria-labelledby="character-label">
+      <div class="character-picker-head">
+        <span class="controls-label" id="character-label">CHARACTER</span>
+        <span class="character-blurb" id="character-blurb" aria-live="polite">${esc(meta.blurb)}</span>
+        <span class="character-count" id="character-count">${index + 1}/${CHARACTERS.length}</span>
+      </div>
+      <div class="character-slider" id="character-slider" role="radiogroup" aria-label="Choose your student">
+        <button class="char-nav" type="button" data-char-step="-1" aria-label="Previous character" title="Previous character">‹</button>
+        <div class="character-track" id="character-track">
+          ${CHARACTERS.map(
+            (c) => `<button class="char-option" type="button" role="radio" aria-checked="${c.id === active}" tabindex="${
+              c.id === active ? '0' : '-1'
+            }" data-char="${esc(c.id)}" aria-label="${esc(c.label)} — ${esc(c.blurb)}" title="${esc(c.label)}">
+              <img src="${playerSpriteUrl('focus', 0, c.id)}" width="38" height="38" alt="" draggable="false" data-character="${esc(c.id)}" />
+              <span class="char-option-name">${esc(c.name)}</span>
+            </button>`,
+          ).join('')}
+        </div>
+        <button class="char-nav" type="button" data-char-step="1" aria-label="Next character" title="Next character">›</button>
+      </div>
+    </div>`;
+  }
+
   private sendersStripHtml(): string {
     return `<div class="senders-strip" aria-label="Meet the senders">${SENDERS.map(
       (s) => `<div class="sender-chip" style="--sc:${esc(s.color)}" title="${esc(s.name)}: ${esc(s.trait)}">
@@ -355,13 +375,12 @@ export class App {
     const streak = displayStreak();
     const today = todayIST();
     const daily = this.settings.daily;
+    const character = this.settings.character;
+    const characterInfo = characterMeta(character);
     const bestLine = best
       ? `Best <b>${esc(best.score)}</b> · ${esc(best.title)}`
       : 'No best yet — get cooked once.';
     const streakLine = streak > 0 ? `${streak}-day streak` : '0-day streak';
-    const focusFrames = PLAYER_SPRITES.focus;
-    const player0 = playerSpriteUrl('focus', 0);
-    const player1 = playerSpriteUrl('focus', 1);
 
     this.root.innerHTML = `
       <div class="screen title-screen">
@@ -387,19 +406,23 @@ export class App {
                 <div class="best-line">${bestLine} <span class="dot">·</span> ${esc(streakLine)}</div>
               </div>
 
-              <div class="title-scene" aria-hidden="true">
-                <div class="float-pings">
-                  ${this.floatPingHtml('goblin', 'Reel Goblin', 'new reel', 'fp1')}
-                  ${this.floatPingHtml('mom', 'Mom', 'beta call me', 'fp2')}
-                  ${this.floatPingHtml('sir', 'Sir', 'assignment?', 'fp3')}
-                  ${this.floatPingHtml('gremlin', 'Gremlin', '@everyone', 'fp4')}
+              <div class="title-right">
+                <div class="title-scene" id="title-scene" role="group" aria-label="Character preview: ${esc(characterInfo.label)}. Swipe or drag to change character.">
+                  <div class="float-pings" aria-hidden="true">
+                    ${this.floatPingHtml('goblin', 'Reel Goblin', 'new reel', 'fp1')}
+                    ${this.floatPingHtml('mom', 'Mom', 'beta call me', 'fp2')}
+                    ${this.floatPingHtml('sir', 'Sir', 'assignment?', 'fp3')}
+                    ${this.floatPingHtml('gremlin', 'Gremlin', '@everyone', 'fp4')}
+                  </div>
+                  <span class="scene-character-tag" id="title-character-tag" aria-hidden="true">${esc(characterInfo.name)}</span>
+                  <div class="scene-desk">
+                    <img id="title-player" class="pix-player pix-player-lg" src="${playerSpriteUrl('focus', 0, character)}" width="192" height="192" alt="${esc(characterInfo.label)} at desk" draggable="false" data-character="${esc(character)}" />
+                    <div class="desk-top"></div>
+                    <div class="desk-chai" aria-hidden="true"><i class="steam s1"></i><i class="steam s2"></i><b>CHAI</b></div>
+                  </div>
+                  <p class="scene-caption" aria-hidden="true">// 11:58 pm. 47 unread. one assignment due.</p>
                 </div>
-                <div class="scene-desk">
-                  <img id="title-player" class="pix-player pix-player-lg" src="${player0}" width="192" height="192" alt="" draggable="false" />
-                  <div class="desk-top"></div>
-                  <div class="desk-chai"><i class="steam s1"></i><i class="steam s2"></i><b>CHAI</b></div>
-                </div>
-                <p class="scene-caption">// 11:58 pm. 47 unread. one assignment due.</p>
+                ${this.characterPickerHtml()}
               </div>
             </div>
 
@@ -458,21 +481,164 @@ export class App {
 
     this.wireChrome();
 
-    // idle "typing" animation on the home-screen student
-    const player = this.root.querySelector<HTMLImageElement>('#title-player');
-    if (player && focusFrames.length) {
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-      if (!reduce) {
-        let f = 0;
-        const id = window.setInterval(() => {
-          f = (f + 1) % 2;
-          player.src = f === 0 ? player0 : player1;
-        }, 420);
-        this.chromeCleanup = () => window.clearInterval(id);
-      } else {
-        player.src = player0;
+    // character picker: click a card, use arrows / ← →, or swipe the scene
+    const titlePlayer = this.root.querySelector<HTMLImageElement>('#title-player');
+    const scene = this.root.querySelector<HTMLElement>('#title-scene');
+    const track = this.root.querySelector<HTMLElement>('#character-track');
+    const slider = this.root.querySelector<HTMLElement>('#character-slider');
+    const blurbEl = this.root.querySelector<HTMLElement>('#character-blurb');
+    const countEl = this.root.querySelector<HTMLElement>('#character-count');
+    const tagEl = this.root.querySelector<HTMLElement>('#title-character-tag');
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+    let charId: CharacterId = character;
+    let charFrame = 0;
+    let lastIndex = characterIndex(charId);
+
+    const paintTitlePlayer = (): void => {
+      if (!titlePlayer) return;
+      titlePlayer.src = playerSpriteUrl('focus', charFrame % 2, charId);
+      titlePlayer.dataset.character = charId;
+    };
+
+    const centerActive = (smooth: boolean): void => {
+      const active = track?.querySelector<HTMLButtonElement>(`[data-char="${charId}"]`);
+      if (!track || !active) return;
+      const left = Math.max(0, active.offsetLeft - (track.clientWidth - active.offsetWidth) / 2);
+      try {
+        track.scrollTo({ left, behavior: smooth && !reduceMotion ? 'smooth' : 'auto' });
+      } catch {
+        track.scrollLeft = left;
       }
+    };
+
+    const syncPicker = (): void => {
+      const meta = characterMeta(charId);
+      this.root.querySelectorAll<HTMLButtonElement>('.char-option').forEach((btn) => {
+        const on = btn.dataset.char === charId;
+        btn.setAttribute('aria-checked', String(on));
+        btn.tabIndex = on ? 0 : -1;
+      });
+      if (blurbEl) blurbEl.textContent = meta.blurb;
+      if (countEl) countEl.textContent = `${characterIndex(charId) + 1}/${CHARACTERS.length}`;
+      if (tagEl) tagEl.textContent = meta.name;
+      if (titlePlayer) titlePlayer.alt = `${meta.label} at desk`;
+      scene?.setAttribute('aria-label', `Character preview: ${meta.label}. Swipe or drag to change character.`);
+    };
+
+    const selectCharacter = (nextId: CharacterId, opts: { sound?: boolean } = {}): void => {
+      if (!isCharacterId(nextId)) return;
+      const changed = nextId !== charId;
+      const nextIdx = characterIndex(nextId);
+      const fromRight = nextIdx > lastIndex || (lastIndex === CHARACTERS.length - 1 && nextIdx === 0);
+      charId = nextId;
+      lastIndex = nextIdx;
+      if (changed) {
+        this.settings = saveSettings({ character: charId });
+        charFrame = 0;
+        paintTitlePlayer();
+        syncPicker();
+        centerActive(true);
+        if (titlePlayer && !reduceMotion && typeof titlePlayer.animate === 'function') {
+          titlePlayer.animate(
+            [
+              { transform: `translateX(${fromRight ? 14 : -14}px)`, opacity: 0.25 },
+              { transform: 'translateX(0)', opacity: 1 },
+            ],
+            { duration: 160, easing: 'steps(3)' },
+          );
+        }
+        if (opts.sound !== false) sfx.play('click');
+      } else {
+        syncPicker();
+        centerActive(true);
+      }
+    };
+
+    track?.querySelectorAll<HTMLButtonElement>('.char-option').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.char;
+        if (isCharacterId(id)) selectCharacter(id);
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>('[data-char-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        selectCharacter(nextCharacter(charId, Number(btn.dataset.charStep) || 1));
+      });
+    });
+    slider?.addEventListener('keydown', (e: KeyboardEvent) => {
+      let nextId: CharacterId | null = null;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextId = nextCharacter(charId, -1);
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextId = nextCharacter(charId, 1);
+      else if (e.key === 'Home') nextId = CHARACTERS[0].id;
+      else if (e.key === 'End') nextId = CHARACTERS[CHARACTERS.length - 1].id;
+      if (!nextId) return;
+      e.preventDefault();
+      selectCharacter(nextId);
+      track?.querySelector<HTMLButtonElement>(`[data-char="${nextId}"]`)?.focus();
+    });
+
+    // drag / swipe the scene to slide to the next or previous student
+    let dragId = -1;
+    let dragX0 = 0;
+    let dragDx = 0;
+    const endDrag = (e: PointerEvent, cancelled: boolean): void => {
+      if (e.pointerId !== dragId) return;
+      dragId = -1;
+      scene?.classList.remove('dragging');
+      if (titlePlayer) {
+        titlePlayer.style.transition = reduceMotion ? '' : 'transform 120ms steps(3)';
+        titlePlayer.style.transform = '';
+        if (!reduceMotion) {
+          window.setTimeout(() => {
+            if (titlePlayer) titlePlayer.style.transition = '';
+          }, 140);
+        }
+      }
+      if (cancelled || Math.abs(dragDx) < 28) return;
+      selectCharacter(nextCharacter(charId, dragDx < 0 ? 1 : -1));
+    };
+    scene?.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (dragId !== -1) return;
+      dragId = e.pointerId;
+      dragX0 = e.clientX;
+      dragDx = 0;
+      scene.classList.add('dragging');
+      try {
+        scene.setPointerCapture(dragId);
+      } catch {
+        /* ignore */
+      }
+    });
+    scene?.addEventListener('pointermove', (e: PointerEvent) => {
+      if (e.pointerId !== dragId) return;
+      dragDx = e.clientX - dragX0;
+      if (titlePlayer) {
+        titlePlayer.style.transition = 'none';
+        titlePlayer.style.transform = `translateX(${Math.max(-36, Math.min(36, dragDx * 0.35))}px)`;
+      }
+    });
+    scene?.addEventListener('pointerup', (e) => endDrag(e, false));
+    scene?.addEventListener('pointercancel', (e) => endDrag(e, true));
+    scene?.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    syncPicker();
+    centerActive(false);
+
+    // idle "typing" animation on the home-screen student
+    let animId = 0;
+    if (!reduceMotion) {
+      animId = window.setInterval(() => {
+        charFrame = (charFrame + 1) % 2;
+        paintTitlePlayer();
+      }, 420);
     }
+    const prevCleanup = this.chromeCleanup;
+    this.chromeCleanup = () => {
+      if (animId) window.clearInterval(animId);
+      prevCleanup?.();
+    };
 
     this.root.querySelector<HTMLButtonElement>('#start-btn')?.addEventListener('click', () => {
       sfx.unlock();
@@ -707,6 +873,7 @@ export class App {
     const day = run.day;
     if (day > 7) return this.finishRun(true);
     const weakInfo = WEAKSPOTS[run.weakSpot] ?? WEAKSPOTS.none;
+    const copings = copingsForDay(run.day);
 
     this.root.innerHTML = `
       <div class="screen cope-screen">
@@ -723,17 +890,21 @@ export class App {
             <h2>Pick one coping move.</h2>
             <p class="sub">Every crutch has a cost. Choose how you face today.</p>
             <div class="cope-list">
-              ${COPINGS.map((c, i) => {
-                const icon = COPE_ICONS[c.id] ?? COPE_ICONS.night_plan;
+              ${copings.map((c, i) => {
+                const icon = COPE_ICONS[c.move] ?? COPE_ICONS.night_plan;
+                const isPlayerIcon = icon.key === 'player:focus:0';
+                const iconSrc = isPlayerIcon ? playerSpriteUrl('focus', 0, this.settings.character) : spriteUrl(icon.key);
                 return `
-                <button class="cope-card" type="button" data-move="${c.id}" style="--i:${i}">
+                <button class="cope-card" type="button" data-move="${c.move}" data-coping="${esc(c.id)}" style="--i:${i}">
                   <span class="cope-top">
-                    <span class="cope-ico"><img src="${spriteUrl(icon.key)}" alt="" draggable="false" width="64" height="64" /></span>
+                    <span class="cope-ico"><img src="${iconSrc}" alt="" draggable="false" width="64" height="64"${
+                      isPlayerIcon ? ` data-character="${esc(this.settings.character)}"` : ''
+                    } /></span>
                     <span class="cope-tag">${esc(c.tag)}</span>
                   </span>
                   <span class="cope-name">${esc(c.name)}</span>
                   <span class="cope-desc">${esc(c.desc)}</span>
-                  <span class="cope-effect">${esc(c.effect)}</span>
+                  <span class="cope-effect">${esc(copingEffect(c))}</span>
                   <span class="cope-go">Use this <i aria-hidden="true">→</i></span>
                 </button>`;
               }).join('')}
@@ -746,9 +917,11 @@ export class App {
     this.wireChrome();
     this.root.querySelectorAll<HTMLButtonElement>('[data-move]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const option = copings.find((c) => c.id === btn.dataset.coping);
+        if (!option) return;
         sfx.unlock();
         sfx.play('click');
-        this.beginDay(btn.dataset.move as CopingMove);
+        this.beginDay(option);
       });
     });
     this.root.querySelector<HTMLButtonElement>('#quit-btn')?.addEventListener('click', () => {
@@ -757,10 +930,12 @@ export class App {
     });
   }
 
-  private beginDay(move: CopingMove): void {
+  private beginDay(option: CopingOption): void {
     const run = this.run;
     if (!run) return;
     const day = run.day;
+    const move = option.move;
+    const tuning = copingTuning(option);
     const pending = run.pending;
     let plan: DayPlan;
     let baseSlots: Slot[];
@@ -790,11 +965,12 @@ export class App {
     run.lastCoping = move;
     run.lastPlan = plan;
     const startSanity = day === 1 ? 100 : startSanityFor(run.sanity);
-    const startCooked = startCookedFor(day === 1 ? null : run.lastEndCooked, move);
+    const startCooked = startCookedFor(day === 1 ? null : run.lastEndCooked, move, tuning);
     const state = createRound({
       day,
       seed: run.seed,
       coping: move,
+      copingTuning: tuning,
       weakSpot: planWeak,
       baseSlots,
       notifications: plan.notifications,
@@ -810,6 +986,7 @@ export class App {
       root: this.root,
       state,
       coping: move,
+      character: this.settings.character,
       aiSource: plan.source,
       aiProvider: plan.provider,
       onEnd: (s, bonus) => this.onRoundEnd(s, bonus),
@@ -908,6 +1085,7 @@ export class App {
     const roast = run.lastPlan?.roast ?? '';
     const pending = run.pending && run.pending.day === run.day ? run.pending : null;
     const mood = summaryMood(result);
+    const character = this.settings.character;
 
     const revealRows = reveals
       .map((e) => {
@@ -948,7 +1126,7 @@ export class App {
               </div>
               <div class="report-top">
                 <div class="report-portrait">
-                  <img class="pix-player report-mood" src="${playerSpriteUrl(mood, 0)}" width="120" height="120" alt="" draggable="false" />
+                  <img class="pix-player report-mood" src="${playerSpriteUrl(mood, 0, character)}" width="120" height="120" alt="" draggable="false" data-character="${esc(character)}" />
                   <span class="report-mood-label">${
                     mood === 'happy' ? 'LOCKED IN' : mood === 'sweat' ? 'SWEATING' : 'FOCUSED'
                   }</span>
@@ -1081,6 +1259,7 @@ export class App {
       typeof navigator.canShare === 'function';
     const mood: PlayerMood = won ? 'win' : 'cooked';
     const moodLabel = won ? 'CAP ON · REMOTE-READY' : 'WELL DONE · SEND HELP';
+    const character = this.settings.character;
 
     this.root.innerHTML = `
       <div class="screen result-screen ${won ? 'win' : 'loss'}">
@@ -1093,7 +1272,7 @@ export class App {
             <section class="verdict">
               <div class="verdict-player">
                 <div class="verdict-portrait">
-                  <img id="result-player" class="pix-player pix-player-lg" src="${playerSpriteUrl(mood, 0)}" width="168" height="168" alt="" draggable="false" />
+                  <img id="result-player" class="pix-player pix-player-lg" src="${playerSpriteUrl(mood, 0, character)}" width="168" height="168" alt="" draggable="false" data-character="${esc(character)}" />
                 </div>
                 <span class="verdict-mood-tag">${moodLabel}</span>
               </div>
@@ -1148,9 +1327,9 @@ export class App {
     this.drawCard();
 
     const moodSprite = this.root.querySelector<HTMLImageElement>('#result-player');
-    const moodFrames = PLAYER_SPRITES[mood];
+    const moodFrames = playerFrames(mood, character);
     if (moodSprite && moodFrames?.length) {
-      this.chromeCleanup = animateFrames(moodSprite, [playerSpriteUrl(mood, 0), playerSpriteUrl(mood, 1)], 380);
+      this.chromeCleanup = animateFrames(moodSprite, moodFrames, 380);
     }
 
     const applyAutopsy = (plan: AutopsyPlan): void => {

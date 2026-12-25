@@ -1,6 +1,6 @@
-import { dayConfig, RULES } from './config';
+import { dayConfig, DEFAULT_COPING_TUNING, RULES } from './config';
 import { createRng, hashString, type Rng } from './rng';
-import type { Bias, CopingMove, SenderType, Slot, Style, WeakSpotId } from './types';
+import type { Bias, CopingMove, CopingTuning, SenderType, Slot, Style, WeakSpotId } from './types';
 
 type SlotDraft = Omit<Slot, 'id'>;
 
@@ -231,13 +231,17 @@ export function buildBaseSlots(day: number, seed: number, weakSpot: WeakSpotId):
  * Applies the chosen coping move. Deterministic from slot ids, so the prefetched
  * AI text (keyed by slot id) still lines up after pings are removed.
  */
-export function applyCoping(slots: Slot[], coping: CopingMove): Slot[] {
+export function applyCoping(
+  slots: Slot[],
+  coping: CopingMove,
+  tuning: CopingTuning = DEFAULT_COPING_TUNING,
+): Slot[] {
   if (coping === 'night_plan') return slots.slice();
 
   const byHashDesc = (a: Slot, b: Slot) => hashString(b.id) - hashString(a.id);
 
   if (coping === 'phone_away') {
-    const target = Math.max(1, Math.round(slots.length * RULES.phoneAwayKeep));
+    const target = Math.max(1, Math.round(slots.length * tuning.keepFraction));
     let excess = slots.length - target;
     const drop = new Set<string>();
     const groups: Array<Slot['category']> = ['noise', 'trap', 'matters'];
@@ -265,24 +269,35 @@ export function applyCoping(slots: Slot[], coping: CopingMove): Slot[] {
 }
 
 /** Base fuse for a ping after coping / weak-spot modifiers. */
-export function ttlForSlot(slot: Pick<Slot, 'truth'>, day: number, coping: CopingMove, weakSpot: WeakSpotId): number {
+export function ttlForSlot(
+  slot: Pick<Slot, 'truth'>,
+  day: number,
+  coping: CopingMove,
+  weakSpot: WeakSpotId,
+  tuning: CopingTuning = DEFAULT_COPING_TUNING,
+): number {
   let ttl = dayConfig(day).ttlMs;
   if (slot.truth === 'matters') {
-    if (coping === 'phone_away') ttl -= RULES.phoneAwayMattersLateMs;
+    if (coping === 'phone_away') ttl -= tuning.mattersLateMs;
     if (weakSpot === 'deadline_ghoster') ttl -= RULES.deadlineGhostFuseMs;
   }
   return Math.max(RULES.minTtlMs, ttl);
 }
 
-/** Spawn schedule in ms. The night-before plan doubles the gap during the first 8s. */
-export function buildSpawnSchedule(slots: Slot[], day: number, coping: CopingMove): number[] {
+/** Spawn schedule in ms. The night-before plan slows spawns during its calm window. */
+export function buildSpawnSchedule(
+  slots: Slot[],
+  day: number,
+  coping: CopingMove,
+  tuning: CopingTuning = DEFAULT_COPING_TUNING,
+): number[] {
   const cfg = dayConfig(day);
   const times: number[] = [];
   let t = RULES.firstSpawnMs;
   for (let i = 0; i < slots.length; i++) {
     if (i > 0) {
-      const calm = coping === 'night_plan' && t < RULES.nightPlanCalmMs;
-      t += cfg.spawnMs * (calm ? RULES.nightPlanCalmFactor : 1);
+      const calm = coping === 'night_plan' && t < tuning.calmMs;
+      t += cfg.spawnMs * (calm ? tuning.calmFactor : 1);
     }
     times.push(t);
   }

@@ -111,10 +111,17 @@ test.describe('COOKED — full game', () => {
     await expect(page.locator('.cope-card')).toHaveCount(3);
 
     const copings = ['night_plan', 'phone_away', 'study_partner'];
+    const seenMenus = new Set<string>();
+    const menuByDay: string[] = [];
     let sawSummary = false;
 
     for (let day = 1; day <= 7; day++) {
       await expect(page.locator('.cope-card')).toHaveCount(3, { timeout: 15_000 });
+      // Each day has its own fixed set of three named coping cards.
+      const menuKey = (await page.locator('.cope-name').allInnerTexts()).join(' | ');
+      expect(seenMenus.has(menuKey), `day ${day} menu should differ from earlier days`).toBe(false);
+      seenMenus.add(menuKey);
+      menuByDay.push(menuKey);
       const move = copings[(day - 1) % 3];
       await page.click(`[data-move="${move}"]`);
 
@@ -176,12 +183,87 @@ test.describe('COOKED — full game', () => {
     expect(stored.streak?.count).toBeGreaterThanOrEqual(1);
     expect(stored.streak?.last).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-    // One-button restart returns to the coping screen; back to title shows the best line.
+    // One-button restart returns to the coping screen with Day 1's same fixed cards; back to title shows the best line.
     await page.click('#again-btn');
     await expect(page.locator('.cope-card')).toHaveCount(3);
+    expect((await page.locator('.cope-name').allInnerTexts()).join(' | ')).toBe(menuByDay[0]);
     await page.click('#quit-btn');
     await expect(page.locator('.title-screen')).toBeVisible();
     await expect(page.locator('.best-line')).toContainText(String(stored.best!.score));
+
+    expect(errors).toEqual([]);
+  });
+
+  test('character picker: click/arrow/swipe selects, persists, and follows into round + debrief', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = collectErrors(page);
+    await openFresh(page, 3);
+
+    // Two selectable students: the original boy and a normal girl; boy is default.
+    const options = page.locator('.char-option');
+    await expect(options).toHaveCount(2);
+    const activeOption = page.locator('.char-option[aria-checked="true"]');
+    await expect(activeOption).toHaveAttribute('data-char', 'boy');
+    await expect(page.locator('#title-player')).toHaveAttribute('data-character', 'boy');
+    await expect(page.locator('#character-blurb')).toHaveText('original recipe. zero sleep.');
+    const boySrc = await page.locator('#title-player').getAttribute('src');
+
+    // Clicking the girl card updates the preview, tag, message, count, and saved setting.
+    await page.click('[data-char="girl"]');
+    await expect(activeOption).toHaveAttribute('data-char', 'girl');
+    await expect(page.locator('#title-player')).toHaveAttribute('data-character', 'girl');
+    await expect(page.locator('#title-character-tag')).toHaveText('GIRL');
+    await expect(page.locator('#character-blurb')).toHaveText('same chaos, longer hair.');
+    await expect(page.locator('#character-count')).toHaveText('2/2');
+    await expect.poll(() => page.locator('#title-player').getAttribute('src')).not.toBe(boySrc);
+    const stored = await page.evaluate(
+      () => (JSON.parse(localStorage.getItem('cooked.v1.settings') ?? '{}') as { character?: string }).character,
+    );
+    expect(stored).toBe('girl');
+
+    // Arrow buttons wrap around the list; keyboard arrows move the radio selection.
+    await page.click('[data-char-step="1"]');
+    await expect(activeOption).toHaveAttribute('data-char', 'boy');
+    await activeOption.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(activeOption).toHaveAttribute('data-char', 'girl');
+    await page.keyboard.press('ArrowLeft');
+    await expect(activeOption).toHaveAttribute('data-char', 'boy');
+    await expect(page.locator('#character-blurb')).toHaveText('original recipe. zero sleep.');
+
+    // Dragging the hero scene left slides forward to the next student (girl).
+    const box = await page.locator('#title-scene').boundingBox();
+    if (!box) throw new Error('title scene missing');
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx - 70, cy, { steps: 6 });
+    await page.mouse.up();
+    await expect(activeOption).toHaveAttribute('data-char', 'girl');
+
+    // Reload keeps the saved character selected.
+    await page.reload();
+    await expect(page.locator('.title-screen')).toBeVisible();
+    await expect(page.locator('.char-option[aria-checked="true"]')).toHaveAttribute('data-char', 'girl');
+    await expect(page.locator('#character-blurb')).toHaveText('same chaos, longer hair.');
+
+    // The chosen student appears on the coping icon, in the round, and on the debrief.
+    await page.click('#start-btn');
+    await expect(page.locator('.practice-screen')).toBeVisible();
+    await page.click('#practice-skip');
+    await expect(page.locator('[data-move="night_plan"] [data-character]')).toHaveAttribute('data-character', 'girl');
+    await page.click('[data-move="night_plan"]');
+    await expect(page.locator('.playfield')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('#player-sprite')).toHaveAttribute('data-character', 'girl');
+    await expect.poll(() => page.locator('#player-sprite').getAttribute('data-key')).toMatch(/^girl:/);
+
+    await playRound(page, 'correct');
+    await expect
+      .poll(async () => (await snapshot(page))?.summary || (await snapshot(page))?.result, { timeout: 15_000 })
+      .toBe(true);
+    await expect(page.locator('.summary-screen')).toBeVisible();
+    await expect(page.locator('.report-mood')).toHaveAttribute('data-character', 'girl');
 
     expect(errors).toEqual([]);
   });
@@ -190,6 +272,10 @@ test.describe('COOKED — full game', () => {
     test.setTimeout(180_000);
     const errors = collectErrors(page);
     await openFresh(page, 3);
+
+    // Pick the girl so the result screen's chosen sprite is covered too.
+    await page.click('[data-char="girl"]');
+    await expect(page.locator('#title-player')).toHaveAttribute('data-character', 'girl');
 
     await page.click('#start-btn');
     // First visit shows the 10-second interactive practice card; skip it here.
@@ -224,6 +310,7 @@ test.describe('COOKED — full game', () => {
     expect(weakSpotChecked).toBe(true);
     await expect(page.locator('.result-screen')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.result-screen')).toHaveClass(/loss/);
+    await expect(page.locator('#result-player')).toHaveAttribute('data-character', 'girl');
     await expect(page.locator('.verdict-title')).toHaveText('Fully Cooked');
     await expect(page.locator('.verdict .eyebrow')).toContainText(/COOKED ON DAY [1-7]\/7/);
 

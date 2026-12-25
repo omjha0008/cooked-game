@@ -2,6 +2,7 @@
 // so private mode / blocked storage never crashes the game.
 
 import { DEFAULT_THEME, THEMES, type ThemeId } from './ui/theme';
+import { DEFAULT_CHARACTER, isCharacterId, type CharacterId } from './ui/characters';
 
 const NS = 'cooked.v1.';
 
@@ -35,6 +36,8 @@ export interface Settings {
   daily: boolean;
   theme: ThemeId;
   crt: boolean;
+  /** Selected player character from the title-screen picker. */
+  character: CharacterId;
   /** True once the first-visit practice card was completed or skipped. */
   practiceDone: boolean;
 }
@@ -42,11 +45,13 @@ export interface Settings {
 export function getSettings(): Settings {
   const s = read<Partial<Settings>>('settings', {});
   const theme = typeof s.theme === 'string' && THEMES.some((t) => t.id === s.theme) ? (s.theme as ThemeId) : DEFAULT_THEME;
+  const character = isCharacterId(s.character) ? s.character : DEFAULT_CHARACTER;
   return {
     muted: s.muted === true,
     daily: s.daily !== false,
     theme,
     crt: s.crt !== false,
+    character,
     practiceDone: s.practiceDone === true,
   };
 }
