@@ -179,7 +179,8 @@ e2e/
   mobile.e2e.ts                  Mobile viewport (Pixel 7) E2E test
   visual.e2e.ts                  4 themes × mobile/desktop visual checks
 public/
-  favicon.svg, robots.txt, sitemap.xml, site.webmanifest
+  favicon.svg, apple-touch-icon.png, icon-192.png, icon-512.png
+  robots.txt, sitemap.xml, site.webmanifest
   thumbnail.png, thumbnail@2x.png
   screenshots/                   Static screenshots referenced by metadata
 screenshots/                     Generated output of `npm run test:visual`
@@ -188,7 +189,7 @@ scripts/
   check-keys.mjs                 Local env presence + provider smoke check
   secrets-check.mjs              Scans repo & dist/ for key-shaped tokens
   verify-live.mjs                Post-deploy check against page + /api routes
-  make-thumbnail.mjs             Renders 1200×800 and 1800×1200 thumbnails
+  make-thumbnail.mjs             Renders 1200×630 and 2400×1260 thumbnails plus PNG icons
 src/
   main.ts                        Theme/CRT setup, mount App
   storage.ts                     localStorage helpers (best, streak, settings)

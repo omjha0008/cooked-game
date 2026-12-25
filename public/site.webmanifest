@@ -1,7 +1,7 @@
 {
   "name": "COOKED — The Cooked Game",
   "short_name": "COOKED",
-  "description": "Developed by Om Jha, Prasamsa Risal, and Rakhi Shah — a free 3-minute day-in-the-life pixel-art browser game about surviving college notifications.",
+  "description": "A free 3-minute day-in-the-life pixel-art browser game about surviving 7 days of college notifications.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -13,6 +13,18 @@
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
