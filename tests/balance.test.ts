@@ -3,6 +3,7 @@
 // tuned against something measurable instead of vibes.
 import { describe, expect, it } from 'vitest';
 import { buildFallbackDay } from '../src/game/fallback';
+import { copingOptionFor, copingTuning } from '../src/game/coping';
 import { act, activePings, createRound, tick } from '../src/game/engine';
 import { createRng, mulberry32 } from '../src/game/rng';
 import { startCookedFor, startSanityFor, titleFor } from '../src/game/scoring';
@@ -142,14 +143,17 @@ export function simulateRun(seed: number, profile: Profile): RunOutcome {
 
   while (day <= 7) {
     const coping = COPING_CYCLE[(day - 1 + profile.copingOffset) % COPING_CYCLE.length];
+    // Use the actual day-specific card tuning for that move, just like the UI.
+    const tuning = copingTuning(copingOptionFor(day, coping));
     const baseSlots = buildBaseSlots(day, seed, weakSpot);
     const plan = buildFallbackDay(baseSlots, { day, weakSpot, seed });
     const startSanity = day === 1 ? 100 : startSanityFor(sanity);
-    const startCooked = startCookedFor(day === 1 ? null : lastEndCooked, coping);
+    const startCooked = startCookedFor(day === 1 ? null : lastEndCooked, coping, tuning);
     const state = createRound({
       day,
       seed,
       coping,
+      copingTuning: tuning,
       weakSpot,
       baseSlots,
       notifications: plan.notifications,

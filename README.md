@@ -23,7 +23,7 @@ Every single mechanic in COOKED maps 1:1 to that problem:
 | Ignoring Mom because her message doesn't look important | **The Mom twist** — a real message wearing a noisy app costume | `trap` + `matters` pings are Mom / Sir / teammates sent through Discord, Reels, a shopping app or a group chat. The app chrome is the disguise; the **sender name** is the clue. Swipe one and Sanity drops hard. |
 | "URGENT: your assignment is not submitted!!" | **Bait pings** | `trap` + `noise` + `urgent`: fake urgency from a sketchy sender with a `bit.ly` link. Keeping it raises the Cooked meter. |
 | My habits change every day, and the internet adapts to me | **Adversarial AI** — tomorrow's pings are written from today's mistakes | After every survived day, the browser sends the day's slots + your mistakes + the weak spot the code detected to `/api/notifications`. An LLM (free tier) only fills **sender / text / why / roast** — it can never change truth, category or scores. Slots are biased toward your weak spot **before** the AI is called. |
-| Coping is a skill, not a slogan | **3 coping moves before each day** | `phone_away` (35% fewer pings, matters lose 1.8s of fuse), `night_plan` (slow calm spawns for 8s, ×1.3 score on early calls), `study_partner` (noise halved, start the day +5% cooked). Pick one per day. |
+| Coping is a skill, not a slogan | **3 day-specific coping cards before each day** | Each day offers one card per mechanic (`phone_away`, `night_plan`, `study_partner`) with fresh names, flavour and tuned numbers, all from local JSON (`src/content/copings.json`) — no API calls. Pick one per day. |
 | Getting "cooked" is gradual, then sudden | **Cooked-o-meter + Sanity + combo** | Two meters: **Cooked** (0–100, fail at 100) and **Sanity** (0–100, fail at 0). 60% of yesterday's end heat carries over overnight, so a sloppy Tuesday shows up in Friday's exam week. |
 | Exam week is everything at once | **Day 7 storm** | Shortest fuses (3.4s), fastest spawns (950ms), up to 6 cards on screen, double the traps. |
 | I want proof I survived the semester | **Result, Day-7 Autopsy, share card** | Title (Lightly Toasted / Well Done / Remote-Ready / Fully Cooked), score, near-miss line, AI-written autopsy, and a 1080×1350 canvas card you can download or share via the Web Share API. |
@@ -35,7 +35,7 @@ Every single mechanic in COOKED maps 1:1 to that problem:
 ## How a run works
 
 1. **Title** — *Daily COOKED* toggle (same seed for everyone on the same IST date) or a random seed. Best score and day streak live in `localStorage`.
-2. **Coping pick** — choose one of three coping moves for the day (each has a real, visible trade-off).
+2. **Coping pick** — choose one of three day-specific coping cards (one per mechanic, new names + tuned effects each day; every card has a real, visible trade-off).
 3. **Round** — notifications stack newest-first with a fuse bar. Swipe left/right (or `←` / `→`) to dismiss, tap (or `Enter` / `Space`) to keep. The oldest ping expires when it runs out of fuse; noise expiring is neutral, real messages expiring costs Sanity and Cooked.
 4. **Debrief (after Days 1–6)** — right calls, cooked moments, best combo, day score, the weak spot the code found (or "No clear weak spot yet"), a roast, the 4 most instructive calls under **Why this ping?**, and the status of tomorrow's AI-written roster (live / fallback / waiting). Your coping hint tells you how tomorrow adapts.
 5. **Day 7 → Result** — title, score, near-miss line, stats, weak-spot line, **The Day-7 Autopsy** (written live by the AI, or a filled handwritten template), the share card, best score + streak, one-button restart.
@@ -44,11 +44,13 @@ A run is 7 days × ~15–20 pings. With the balance below, the bot simulation av
 
 ### Coping moves
 
-| Move | Effect (applied in `src/game/slots.ts` + `src/game/engine.ts`) | Trade-off |
-|---|---|---|
-| **Phone in another room** `phone_away` | 35% fewer pings reach you; Matter pings lose 1.8s of fuse | Real messages are easier to miss on a short fuse |
-| **Night-before plan** `night_plan` | First 8 seconds: slow calm spawns (×2.2 first gap); calls made in that window score ×1.3 | Only helps if you clear early pings fast |
-| **Study partner** `study_partner` | Noise pings halved | Start the day at +5% Cooked (social energy has a cost) |
+Every day shows three fresh cards (`src/content/copings.json`, 21 cards total): one card for each core mechanic, matched to that day's theme and tuned within safe ranges around the baseline in `src/game/config.ts`. The UI generates effect copy from the card's actual numbers (`src/game/coping.ts`), and the chosen card's numbers are passed straight into the round.
+
+| Mechanic | Base effect (`DEFAULT_COPING_TUNING`) | Daily variation | Trade-off |
+|---|---|---|---|
+| `phone_away` | 35% fewer pings; Matter pings lose 1.8s of fuse | 30–45% fewer pings; 1.5–2.2s shorter fuses | Real messages are easier to miss on a short fuse |
+| `night_plan` | First 8s: slow calm spawns (×2.2 gap); early calls score ×1.3 | 6–10s calm window; ×2.0–2.5 gap; ×1.25–1.4 score | Only helps if you clear early pings fast |
+| `study_partner` | Noise pings halved; start the day at +5% Cooked | +3–7% starting Cooked | Social energy has a cost |
 
 ### Progression per day (`src/game/config.ts`)
 
@@ -149,7 +151,7 @@ Requests are validated too (`validateDayRequest`, `validateAutopsyRequest`): day
 | Roasts (+ clean-day roasts) | `src/content/roasts.json`, `roastsClean.json` | **24 + 6** |
 | Autopsy templates (loss + win) | `src/content/autopsies.json`, `autopsiesWin.json` | **5 + 4** |
 | Weak-spot lines | `src/content/weakspots.json` | **6** |
-| Coping moves | `src/content/copings.json` | **3** |
+| Coping cards (7 days × 3 mechanics) | `src/content/copings.json` | **21** |
 
 `pickPoolPing()` looks up the best-matching pool ping for each slot's exact `(truth, sender_type, style, bias)`, relaxing step by step (drop bias → style → sender type → truth → any) and preferring unused pings, so the fallback roster still reflects the weak spot.
 
@@ -168,9 +170,9 @@ All numbers live in `RULES` in `src/game/config.ts`.
 | Swipe matters (wrong) | 0 | +10 | −14 | reset |
 | Matters expires (missed) | 0 | +7 | −9 | reset |
 | Survive the day | +100 + 5 × max combo | — | — | — |
-| Next morning | — | 60% of yesterday's end Cooked + 5 if `study_partner` | +10 (cap 100) | reset |
+| Next morning | — | 60% of yesterday's end Cooked + card's `startCooked` (3–7 for `study_partner`) | +10 (cap 100) | reset |
 
-- **Combo multiplier:** `1 + min(8, floor(combo / 4)) × 0.25` (max 3× at 32 combo). `night_plan` ×1.3 applies to score earned in the first 8 seconds.
+- **Combo multiplier:** `1 + min(8, floor(combo / 4)) × 0.25` (max 3× at 32 combo). `night_plan` applies the chosen card's multiplier during its calm window (base ×1.3 for 8s).
 - **Fail:** Cooked reaches 100 ("FULLY COOKED") or Sanity reaches 0 ("SANITY LEFT THE CHAT"). Either way the run ends as **Fully Cooked**.
 - **Alarm:** the HUD enters alarm state from 70% Cooked (hot colours, pulse, embers, heartbeat).
 - **Titles:** **Remote-Ready** ≥ 3000, **Well Done** ≥ 2300, **Lightly Toasted** ≥ 0; any loss is **Fully Cooked**. The near-miss line always states how far you were from Remote-Ready (or "Cooked on Day N").
@@ -217,7 +219,7 @@ src/
   ui/theme.ts                      theme registry, applyTheme(), URL theme override
   audio/sfx.ts                     WebAudio synth (no audio files)
   storage.ts                       localStorage best / streak / settings
-  content/                         pings, roasts, autopsies, weakspots, copings, titles
+  content/                         pings, roasts, autopsies, weakspots, day-specific copings, titles
   content/senders.json             the 9 senders: name, one-line trait, colour, sprite id
   content/bubbles.json             speech-bubble lines per mood
   content/boss.json                Day-7 Sir boss: name, title, taunts
@@ -252,7 +254,7 @@ screenshots/ generated by `npm run test:visual` (committed as design evidence)
 - **Juice:** spring drag with tilt + shadow + stamps (red **NOISE** on the left, green **KEEP** on the right, opacity follows drag distance), snap-back and flick detection, fly-off + dust, pop-in squash/stretch, 50ms hit-stop on big mistakes, pixel particles (confetti, smoke, dust, sparks), floating `+10` / `-SANITY` popups, three shake strengths, 50ms hit-stop, meter wobble/flash near 100%, background heating, combo labels `NICE` → `FOCUSED` → `UNSTOPPABLE` with rising-pitch chimes, per-sender WebAudio blips, Mom ringtone, alarm, UI clicks and persisted mute.
 - **Homepage as onboarding:** animated pixel **COOKED** logo with flickering flames, student-at-desk scene with floating notification cards, tagline, big PLAY button, best score + streak, the **HOW TO PLAY** panel (3 pictogram steps: swipe left = Noise, tap/swipe right = Keep, watch out = Traps; goal line "Protect your Deep Work bar. Don't hit 100% COOKED."), theme picker, sound + CRT toggles, Daily COOKED toggle and a "Meet the senders" strip.
 - **10-second practice card:** on a first visit, PLAY opens a single interactive demo ping (Reel Goblin) before Day 1. Swiping it left with a real pointer drag or `←` shows the NOISE stamp, confetti and *"Nice! Now survive 7 days."* — skippable, remembered via `practiceDone` in `localStorage`, forced with `?practice=1`.
-- **Polish:** coping moves are 3 pixel cards with icons and hover/tap lift; between days is a **daily report card** with the student's mood sprite, stats, weak spot, roast, "Why this ping?" reveal rows and AI-tomorrow strip; the result screen has the matching student sprite, title banner, near-miss line, the Day-7 Autopsy in a pixel dialog box and a theme-aware share card.
+- **Polish:** coping moves are 3 day-specific pixel cards (new names, descriptions and tuned effects every day) with icons and hover/tap lift; between days is a **daily report card** with the student's mood sprite, stats, weak spot, roast, "Why this ping?" reveal rows and AI-tomorrow strip; the result screen has the matching student sprite, title banner, near-miss line, the Day-7 Autopsy in a pixel dialog box and a theme-aware share card.
 - **HUD:** Cooked-o-meter with alarm wobble/flash, pixel-heart Sanity, a Deep Work bar with a segmented laptop-progress strip, combo counter with label, score, `AI: LIVE/FALLBACK` badge, day chip, mute and quit.
 - **Accessibility:** `prefers-reduced-motion` removes shake, flicker, drift, glitch, scanline sweep and steam animation; every theme keeps text/background contrast; the game is fully keyboard-playable; focus rings are high-contrast.
 

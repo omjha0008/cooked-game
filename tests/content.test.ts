@@ -208,9 +208,16 @@ describe('content pool', () => {
     }
   });
 
-  it('has exactly 3 coping moves and sane title thresholds', () => {
-    const ids = (copings as Array<{ id: string }>).map((c) => c.id).sort();
-    expect(ids).toEqual(['night_plan', 'phone_away', 'study_partner']);
+  it('has 7 days of distinct coping options and sane title thresholds', () => {
+    const options = copings as unknown as Array<{ day: number; move: string }>;
+    expect(options).toHaveLength(21);
+    for (let day = 1; day <= 7; day++) {
+      const dayMoves = options
+        .filter((c) => c.day === day)
+        .map((c) => c.move)
+        .sort();
+      expect(dayMoves).toEqual(['night_plan', 'phone_away', 'study_partner']);
+    }
     const t = titles as { win: Array<{ min: number; label: string }>; loss: { label: string } };
     expect(t.win.map((w) => w.label)).toEqual(['Remote-Ready', 'Well Done', 'Lightly Toasted']);
     expect(t.win[0].min).toBeGreaterThan(t.win[1].min);

@@ -6,10 +6,12 @@ import sendersRaw from '../content/senders.json';
 import { sfx } from '../audio/sfx';
 import { RULES, dayConfig } from '../game/config';
 import { act, activePings, activePingsNewestFirst, tick } from '../game/engine';
+import { copingHint, copingOptionFor } from '../game/coping';
 import { comboMult } from '../game/scoring';
 import type { CopingMove, EndStatus, PingState, ResolveAction, RoundEvent, RoundState } from '../game/types';
-import { APP_META, COPE_HINTS, ICONS } from './meta';
-import { avatarSpriteForSender, playerSpriteUrl, PLAYER_SPRITES, SENDER_TYPE_TO_ID, spriteUrl, type PlayerMood } from './sprites';
+import { APP_META, ICONS } from './meta';
+import { avatarSpriteForSender, playerMoodFrames, playerSpriteUrl, SENDER_TYPE_TO_ID, spriteUrl, type PlayerMood } from './sprites';
+import { DEFAULT_CHARACTER, isCharacterId, type CharacterId } from './characters';
 
 export interface RoundMountArgs {
   root: HTMLElement;
@@ -17,6 +19,8 @@ export interface RoundMountArgs {
   coping: CopingMove;
   aiSource: 'live' | 'fallback';
   aiProvider: string | null;
+  /** Selected student character (title-screen picker). */
+  character: CharacterId;
   onEnd: (state: RoundState, bonus: number) => void;
   /** Persists the new mute state; returns the new muted value. */
   onMuteToggle: () => boolean;
@@ -93,9 +97,13 @@ function pick<T>(list: T[]): T | undefined {
 
 export function mountRound(args: RoundMountArgs): RoundHandle {
   const { root, state, coping } = args;
+  const character: CharacterId = isCharacterId(args.character) ? args.character : DEFAULT_CHARACTER;
   const cfg = dayConfig(state.day);
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-  const copeHint = COPE_HINTS[coping] ?? COPE_HINTS.night_plan;
+  const copingOption = copingOptionFor(state.day, coping);
+  const copeHint = copingOption
+    ? copingHint(copingOption)
+    : { title: coping.replace('_', ' ').toUpperCase(), hint: '' };
   const isBoss = state.isStorm || state.day === 7;
   // Dev-only fast-forward for QA/E2E runs (?speed=3). Stripped from production builds.
   const speed = (() => {
@@ -177,7 +185,7 @@ export function mountRound(args: RoundMountArgs): RoundHandle {
         </div>
         <div class="desk-strip" id="desk-strip">
           <div class="player-wrap">
-            <img id="player-sprite" class="pix-player pix-player-sm" src="${playerSpriteUrl('focus', 0)}" width="76" height="76" alt="" draggable="false" />
+            <img id="player-sprite" class="pix-player pix-player-sm" src="${playerSpriteUrl('focus', 0, character)}" width="76" height="76" alt="" draggable="false" data-character="${character}" />
             <div class="speech" id="speech" role="status" aria-live="polite"></div>
           </div>
           <div class="mug-wrap">
@@ -292,12 +300,12 @@ export function mountRound(args: RoundMountArgs): RoundHandle {
 
   function paintPlayer(): void {
     const mood = currentMood();
-    const frames = PLAYER_SPRITES[mood] ?? [];
+    const frames = playerMoodFrames(character, mood);
     const frame = reduceMotion ? 0 : playerFrame % 2;
-    const key = `${mood}:${frame}:${frames.length}`;
+    const key = `${character}:${mood}:${frame}:${frames.length}`;
     if (playerImg.dataset.key === key) return;
     playerImg.dataset.key = key;
-    playerImg.src = playerSpriteUrl(mood, frame);
+    playerImg.src = playerSpriteUrl(mood, frame, character);
     playerImg.dataset.mood = mood;
   }
 

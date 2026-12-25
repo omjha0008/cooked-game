@@ -38,21 +38,6 @@ export const TRUTH_META: Record<Truth, { label: string; hint: string }> = {
   matters: { label: 'MATTERS', hint: 'correct call: keep' },
 };
 
-export const COPE_HINTS: Record<string, { title: string; hint: string }> = {
-  phone_away: {
-    title: 'PHONE IN ANOTHER ROOM',
-    hint: 'Fewer pings. Real ones arrive with 2s less fuse.',
-  },
-  night_plan: {
-    title: 'NIGHT-BEFORE PLAN',
-    hint: 'Calm start: slower spawns + ×1.3 score for the first 8s.',
-  },
-  study_partner: {
-    title: 'STUDY PARTNER',
-    hint: 'Noise halved. You start at +5% cooked.',
-  },
-};
-
 /** Compact SVG icons (no external assets). */
 export const ICONS = {
   muted:

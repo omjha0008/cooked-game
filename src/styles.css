@@ -2615,6 +2615,193 @@ html[data-crt='on'] #crt-overlay {
   color: var(--dim);
 }
 
+/* character picker under the hero scene */
+.title-right {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title-scene {
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.title-scene.dragging {
+  cursor: grabbing;
+}
+
+.scene-character-tag {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 3px 5px 2px;
+  background: var(--surface-2);
+  border: 2px solid var(--edge);
+  box-shadow: 2px 2px 0 var(--shadow);
+  font-family: var(--font-pix);
+  font-size: 7px;
+  line-height: 1;
+  color: var(--lime);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.character-picker {
+  position: relative;
+  min-width: 0;
+  padding: 6px 8px 5px;
+  background: var(--surface);
+  border: 3px solid var(--edge);
+  box-shadow: 6px 6px 0 var(--shadow);
+}
+
+.character-picker-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 4px;
+}
+
+.character-picker-head .controls-label {
+  flex: 0 0 auto;
+  color: var(--lime);
+}
+
+.character-picker-head .controls-label::before {
+  content: '▸ ';
+  color: var(--orange);
+}
+
+.character-blurb {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-term);
+  font-size: 16px;
+  line-height: 1.1;
+  color: var(--dim);
+}
+
+.character-count {
+  flex: 0 0 auto;
+  font-family: var(--font-term);
+  font-size: 15px;
+  line-height: 1.1;
+  color: var(--dimmer);
+}
+
+.character-slider {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.character-track {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding: 2px 4px 5px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.character-track::-webkit-scrollbar {
+  display: none;
+}
+
+.char-option {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px 4px;
+  background: var(--surface-2);
+  border: 2px solid var(--edge);
+  box-shadow: 3px 3px 0 var(--shadow);
+  color: var(--dim);
+  cursor: pointer;
+  scroll-snap-align: center;
+  font-family: var(--font-pix);
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0;
+  transition: transform 0.07s steps(2), box-shadow 0.07s steps(2);
+}
+
+.char-option img {
+  display: block;
+  width: 34px;
+  height: 34px;
+  image-rendering: pixelated;
+}
+
+.char-option:hover {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+.char-option[aria-checked='true'] {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: var(--surface);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--orange);
+}
+
+.char-option-name {
+  white-space: nowrap;
+}
+
+.char-nav {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: var(--surface-2);
+  border: 2px solid var(--edge);
+  box-shadow: 3px 3px 0 var(--shadow);
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-term);
+  font-size: 24px;
+  line-height: 1;
+  transition: transform 0.07s steps(2), box-shadow 0.07s steps(2);
+}
+
+.char-nav:hover {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+.char-nav:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--shadow);
+}
+
+.char-option:focus-visible,
+.char-nav:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
 /* how to play */
 .howto {
   margin-top: 12px;
@@ -5313,6 +5500,56 @@ html[data-crt='on'] #crt-overlay {
   .desk-chai,
   .scene-caption {
     display: none;
+  }
+
+  .title-right {
+    gap: 6px;
+  }
+
+  .scene-character-tag {
+    top: 4px;
+    padding: 2px 4px 1px;
+    font-size: 6px;
+  }
+
+  .character-picker {
+    padding: 5px 6px 4px;
+    box-shadow: 4px 4px 0 var(--shadow);
+  }
+
+  .character-picker-head {
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .character-blurb {
+    font-size: 15px;
+  }
+
+  .character-count {
+    font-size: 13px;
+  }
+
+  .character-track {
+    gap: 4px;
+    padding-bottom: 3px;
+  }
+
+  .char-option {
+    min-width: 66px;
+    padding: 2px 4px 3px;
+    font-size: 6.5px;
+  }
+
+  .char-option img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .char-nav {
+    width: 22px;
+    height: 38px;
+    font-size: 21px;
   }
 
   .float-ping {

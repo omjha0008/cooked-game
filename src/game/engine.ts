@@ -1,4 +1,4 @@
-import { RULES, dayConfig } from './config';
+import { DEFAULT_COPING_TUNING, RULES, dayConfig } from './config';
 import { applyCoping, buildSpawnSchedule, ttlForSlot } from './slots';
 import { comboMult } from './scoring';
 import type {
@@ -21,8 +21,9 @@ function clamp(v: number, lo: number, hi: number): number {
  */
 export function createRound(input: RoundInput): RoundState {
   const cfg = dayConfig(input.day);
-  const activeSlots = applyCoping(input.baseSlots, input.coping);
-  const schedule = buildSpawnSchedule(activeSlots, input.day, input.coping);
+  const copingTuning = { ...DEFAULT_COPING_TUNING, ...(input.copingTuning ?? {}) };
+  const activeSlots = applyCoping(input.baseSlots, input.coping, copingTuning);
+  const schedule = buildSpawnSchedule(activeSlots, input.day, input.coping, copingTuning);
   const textById = new Map(input.notifications.map((n) => [n.id, n]));
 
   const pings: PingState[] = activeSlots.map((slot, i) => {
@@ -36,7 +37,7 @@ export function createRound(input: RoundInput): RoundState {
       status: 'pending',
       scheduledAt: schedule[i],
       spawnedAt: 0,
-      ttl: ttlForSlot(slot, input.day, input.coping, input.weakSpot),
+      ttl: ttlForSlot(slot, input.day, input.coping, input.weakSpot, copingTuning),
       expiresAt: 0,
       resolvedAt: 0,
     };
@@ -46,6 +47,7 @@ export function createRound(input: RoundInput): RoundState {
     day: input.day,
     seed: input.seed,
     coping: input.coping,
+    copingTuning,
     weakSpot: input.weakSpot,
     isStorm: !!cfg.storm,
     elapsed: 0,
@@ -85,7 +87,9 @@ function applyResolve(state: RoundState, ping: PingState, action: Action, events
   let mult = 1;
 
   const calmBonus =
-    state.coping === 'night_plan' && state.elapsed <= RULES.nightPlanCalmMs ? RULES.nightPlanBonusMult : 1;
+    state.coping === 'night_plan' && state.elapsed <= state.copingTuning.calmMs
+      ? state.copingTuning.bonusMult
+      : 1;
 
   if (ping.truth === 'noise') {
     if (action === 'swiped') {
